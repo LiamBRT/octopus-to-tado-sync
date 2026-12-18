@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import math
 import requests
 from datetime import datetime
 from requests.auth import HTTPBasicAuth
@@ -14,21 +15,33 @@ def get_meter_reading_total_consumption(api_key, mprn, gas_serial_number):
     period_from = datetime(2000, 1, 1, 0, 0, 0)
     url = f"https://api.octopus.energy/v1/gas-meter-points/{mprn}/meters/{gas_serial_number}/consumption/?group_by=quarter&period_from={period_from.isoformat()}Z"
     total_consumption = 0.0
+    reading_count = 0
 
     while url:
-        response = requests.get(url, auth=HTTPBasicAuth(api_key, ""))
+        try:
+            response = requests.get(url, auth=HTTPBasicAuth(api_key, ""), timeout=30)
+        except requests.RequestException:
+            raise RuntimeError(
+                "Octopus request failed; no reading sent to tado."
+            ) from None
 
-        if response.status_code == 200:
-            meter_readings = response.json()
-            total_consumption += sum(
-                interval["consumption"] for interval in meter_readings["results"]
+        if response.status_code != 200:
+            raise RuntimeError(
+                f"Octopus returned HTTP {response.status_code}; no reading sent to tado."
             )
-            url = meter_readings.get("next", "")
-        else:
-            print(
-                f"Failed to retrieve data. Status code: {response.status_code}, Message: {response.text}"
-            )
-            break
+
+        meter_readings = response.json()
+        readings = meter_readings["results"]
+        total_consumption += sum(interval["consumption"] for interval in readings)
+        reading_count += len(readings)
+        url = meter_readings["next"]
+
+    if (
+        not reading_count
+        or not math.isfinite(total_consumption)
+        or total_consumption < 0
+    ):
+        raise RuntimeError("Invalid or empty Octopus total; no reading sent to tado.")
 
     print(f"Total consumption is {total_consumption}")
     return total_consumption

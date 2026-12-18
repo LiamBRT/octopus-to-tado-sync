@@ -12,17 +12,15 @@ permissions:
 
 jobs:
   run_script:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-    # FIXED: Changed v5 to v4 (Current Stable Version)
     - name: Checkout code
       uses: actions/checkout@v4
 
-    # FIXED: Changed v6 to v5 (Current Stable Version)
     - name: Set up Python
       uses: actions/setup-python@v5
       with:
-        python-version: '3.x'
+        python-version: '3.12'
 
     - name: Install dependencies
       run: |
@@ -31,7 +29,8 @@ jobs:
 
     - name: Initialise playwright
       run: |
-        playwright install
+        python -m playwright install --with-deps chromium
+        python tests/chromium_smoke.py
 
     - name: Run Python script
       run: |
